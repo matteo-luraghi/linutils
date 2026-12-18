@@ -5,7 +5,7 @@ use crate::{
 use std::{
     fs, io,
     process::{Command, Stdio},
-    sync::Arc,
+    sync::{Arc, Mutex},
     thread,
 };
 
@@ -27,6 +27,16 @@ pub fn get_sudo_access() -> std::io::Result<String> {
     }
 }
 
+/// Refresh cached sudo credentials non-interactively during long runs
+pub fn refresh_sudo_access() {
+    let _ = Command::new("sudo")
+        .args(["-n", "-v"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
 /// Try to install the package using the package manager of the selected distro
 fn default_installation(
     distro: String,
@@ -43,56 +53,46 @@ fn default_installation(
         None => return Err("Distro not supported".to_string()),
     };
 
-    let mut command = Command::new("sh");
-    let output = command
+    let output = Command::new("sh")
         .arg("-c")
         .arg(format!("sudo {} install {} -y", package_manager, package))
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .output()
-        .expect(&format!("Failed to install package {}", package));
+        .map_err(|e| format!("Failed to install package {}: {}", package, e))?;
 
-    if command
-        .status()
-        .expect(&format!("Failed to install package {}", package))
-        .success()
-    {
-        return Ok(format!("Package {} installed successfully", package));
+    if output.status.success() {
+        Ok(format!("Package {} installed successfully", package))
     } else {
-        return Err(format!(
+        Err(format!(
             "Error installing package {} {:?}",
             package,
-            // error message
             String::from_utf8_lossy(&output.stderr)
-        ));
+        ))
     }
 }
 
 /// Run a script in the commands directory under its distro directory
 fn exec_script(distro: String, script_name: String) -> Result<String, String> {
-    let mut script = Command::new("sh");
-    let output = script
+    let output = Command::new("sh")
         .arg("-c")
         .arg(format!("./src/commands/{}/{}", distro, script_name))
+        .stdin(Stdio::null())
         // do not print the command's output on stdout
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .output()
-        .expect(&format!("Failed to execute script: {}", script_name));
+        .map_err(|e| format!("Failed to execute script {}: {}", script_name, e))?;
 
-    if script
-        .status()
-        .expect(&format!("Failed to execute script: {}", script_name))
-        .success()
-    {
-        return Ok(format!("Script {} executed correctly", script_name));
+    if output.status.success() {
+        Ok(format!("Script {} executed correctly", script_name))
     } else {
-        return Err(format!(
+        Err(format!(
             "Error executing script {} {:?}",
             script_name,
-            // error message
             String::from_utf8_lossy(&output.stderr)
-        ));
+        ))
     }
 }
 
@@ -123,9 +123,12 @@ fn is_script_present(scripts: &io::Result<Vec<String>>, script: String) -> bool 
     }
 }
 
-/// Run all scripts in a Vector each on a separate thread
-pub fn run_all(packages: Vec<String>, distros: Vec<String>) -> Vec<ProcessItem> {
+/// Run all scripts in a Vector, serialized across a shared lock so package managers do not collide
+pub fn run_all(mut packages: Vec<String>, distros: Vec<String>) -> Vec<ProcessItem> {
     let config = load_config("./src/config.toml");
+
+    // Run base system setup before other packages if selected
+    packages.sort_by_key(|p| if p == "setup" { 0 } else { 1 });
 
     // get the only distro selected
     let distro = distros.get(0).unwrap();
@@ -136,28 +139,29 @@ pub fn run_all(packages: Vec<String>, distros: Vec<String>) -> Vec<ProcessItem> 
     // save each thread's handle in a vector
     let mut process_items = vec![];
 
-    // share the distros in multiple threads
+    // share the distros and execution lock across worker threads
     let distros_arc = Arc::new(config.distros);
+    let exec_lock = Arc::new(Mutex::new(()));
 
     for package in packages {
         let package_thread = package.clone();
         let distro_thread = distro.clone();
+        let lock_clone = Arc::clone(&exec_lock);
         let handle;
         // check if installation script is present
         if is_script_present(&scripts, package.clone()) {
             // use the specific script
             handle = thread::spawn(move || {
-                let result = exec_script(distro_thread, package_thread + ".sh");
-                return result;
+                let _guard = lock_clone.lock().unwrap_or_else(|e| e.into_inner());
+                exec_script(distro_thread, package_thread + ".sh")
             });
         } else {
             // safely clone the distros vector
             let distros_arc_clone = Arc::clone(&distros_arc);
             handle = thread::spawn(move || {
+                let _guard = lock_clone.lock().unwrap_or_else(|e| e.into_inner());
                 // use the default installation via package manager
-                let result =
-                    default_installation(distro_thread, package_thread, distros_arc_clone.to_vec());
-                return result;
+                default_installation(distro_thread, package_thread, distros_arc_clone.to_vec())
             });
         }
 

@@ -1,10 +1,10 @@
 #!/bin/bash
+set -euo pipefail
 
-# tool to change context easily
-sudo dnf copr enable audron/kubectx
-sudo dnf install kubectx
+# Tool to change context easily
+sudo dnf copr enable -y audron/kubectx
+sudo dnf install -y kubectx kubectl
 
-# destkop app to manage clusters
-flatpak install io.kinvolk.Headlamp
-
-sudo dnf install kubectl -y
+# Desktop app to manage clusters
+flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --user -y flathub io.kinvolk.Headlamp

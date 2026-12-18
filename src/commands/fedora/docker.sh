@@ -1,17 +1,14 @@
 #!/bin/bash
+set -euo pipefail
 
-# Set up the repository
-sudo dnf -y install dnf-plugins-core
-sudo dnf config-manager --add-repo https://download.docker.com/linux/fedora/docker-ce.repo
+# Set up the repository (dnf5 syntax)
+sudo dnf install -y dnf-plugins-core
+sudo dnf config-manager addrepo --overwrite --from-repofile=https://download.docker.com/linux/fedora/docker-ce.repo
 
 # Install Docker
-sudo dnf install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin -y
+sudo dnf install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 
-# Download docker-desktop
-wget -O docker-desktop.rpm https://desktop.docker.com/linux/main/amd64/docker-desktop-x86_64.rpm\?utm_source\=docker\&utm_medium\=webreferral\&utm_campaign\=docs-driven-download-linux-amd64
-
-# Install docker-desktop
-sudo dnf install docker-desktop.rpm -y
-
-# Remove installation file
-rm docker-desktop.rpm
+# Download and install docker-desktop
+curl -fsSL -o /tmp/docker-desktop.rpm "https://desktop.docker.com/linux/main/amd64/docker-desktop-x86_64.rpm?utm_source=docker&utm_medium=webreferral&utm_campaign=docs-driven-download-linux-amd64"
+sudo dnf install -y /tmp/docker-desktop.rpm
+rm -f /tmp/docker-desktop.rpm

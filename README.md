@@ -14,7 +14,7 @@ Everything’s pre-configured to my taste, but you can easily customise it to ma
   - Productivity apps like discord.
 - Environment Setup:
   - Configure your terminal with zsh, alacritty and kitty.
-  - Set up your workflow with i3 and tmux.
+  - Set up your workflow with Hyprland (Waybar, Rofi, Dunst, Wlogout, Hyprlock) and tmux.
   - Custom environment variables and aliases.
 - Customisation: modify the configuration file and the bash scripts to add or remove packages and settings as needed.
 - Blazingly fast: built with Rust for performance and reliability.
@@ -54,7 +54,8 @@ The application will guide you through selecting your distro and packages to ins
     |   |  ├── _tests/        # Bash scripts for testing
     |   |  ├── fedora/        # Bash scripts to set up and install packages in Fedora
     |   |  └── ubuntu/        # Bash scripts to set up and install packages in Ubuntu
-    │   ├── utils/            # Config files, wallpaper and fonts
+    │   ├── utils/            # Config files, Hyprland bundle, wallpaper and fonts
+    │   │   └── hyprland/     # Self-contained Hyprland Lua config & companion configs
     │   ├── config.rs         # Configuration file handling
     │   ├── main.rs           # Entry point of the application
     │   ├── processing.rs     # Processes logic

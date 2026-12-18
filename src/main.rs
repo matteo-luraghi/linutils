@@ -7,7 +7,7 @@ use crate::state::State;
 use crate::tui::{StatefulList, Ui};
 use ratatui::widgets::ListState;
 use ratatui::{backend::CrosstermBackend, Terminal};
-use std::io;
+use std::{io, time::{Duration, Instant}};
 
 fn main() -> io::Result<()> {
     // authorize the app
@@ -52,6 +52,7 @@ fn main() -> io::Result<()> {
     let mut state = State::Selection;
     // message for the selection view
     let mut confirm_message = "".to_string();
+    let mut last_sudo_refresh = Instant::now();
 
     while !user_interrupt {
         match state {
@@ -63,6 +64,11 @@ fn main() -> io::Result<()> {
                     ui.handle_selection_events(confirm_message.clone())?;
             }
             State::Process => {
+                if last_sudo_refresh.elapsed() >= Duration::from_secs(60) {
+                    processing::refresh_sudo_access();
+                    last_sudo_refresh = Instant::now();
+                }
+
                 terminal.draw(|f| next_state = ui.processing_ui(f, false))?;
 
                 // read the new value setting ended as false
